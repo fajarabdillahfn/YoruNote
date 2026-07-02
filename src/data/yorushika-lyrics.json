@@ -1,0 +1,13 @@
+{
+  "artist": "ヨルシカ",
+  "artistAliases": ["Yorushika", "YORUSHIKA", "ヨルシカ"],
+  "songs": [
+    {
+      "spotifyId": null,
+      "title": "夏の肖像",
+      "titleAliases": ["Natsu no Shouzou"],
+      "album": "幻燈",
+      "lyrics": "だからもっと踊るように\nほろりほろり落ちるように\n二人でいたいのに\n残酷なほど 同じ夢を見て"
+    }
+  ]
+}
