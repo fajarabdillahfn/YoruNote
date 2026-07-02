@@ -157,15 +157,26 @@ export function YoruNoteApp() {
       const container = lyricsScrollRef.current;
       if (!el || !container) return;
       const targetTop = el.offsetTop - container.clientHeight / 2 + el.offsetHeight / 2;
-      container.scrollTop = Math.max(0, targetTop);
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: "auto" });
       lastScrolledIndexRef.current = activeLineIndex;
       lastScrolledKeyRef.current = lyricsKey;
     };
 
     if (lyricsChanged) {
+      // First render after lyrics change: refs and fonts may not be
+      // settled. Try sync, then two animation frames apart, then a
+      // short timeout — this defeats browser scroll anchoring and any
+      // microtask-driven scrollTop reset (e.g., window scroll
+      // restoration racing with our hydration).
       scrollToActive();
-      const frame = requestAnimationFrame(scrollToActive);
-      return () => cancelAnimationFrame(frame);
+      const raf1 = requestAnimationFrame(scrollToActive);
+      const raf2 = requestAnimationFrame(() => requestAnimationFrame(scrollToActive));
+      const timeout = setTimeout(scrollToActive, 80);
+      return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+        clearTimeout(timeout);
+      };
     }
     scrollToActive();
   }, [activeLineIndex, lyricsKey]);
@@ -241,6 +252,17 @@ export function YoruNoteApp() {
   useEffect(() => {
     void Promise.resolve().then(loadSession);
   }, [loadSession]);
+
+  // Disable browser scroll restoration. The browser tries to restore
+  // window.scrollY on page refresh, but in a SPA the relevant scroll
+  // lives inside the lyrics container. Letting the browser restore
+  // window scroll on hydration can race with our lyrics scroll and
+  // briefly yank the page back to the top of the document.
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.history?.scrollRestoration) {
+      window.history.scrollRestoration = "manual";
+    }
+  }, []);
 
   useEffect(() => {
     void Promise.resolve().then(loadPlayback);
@@ -442,7 +464,7 @@ export function YoruNoteApp() {
 
             <div
               ref={lyricsScrollRef}
-              style={{ scrollBehavior: "auto" }}
+              style={{ scrollBehavior: "auto", overflowAnchor: "none" }}
               className="max-h-[28rem] overflow-y-auto rounded-3xl border border-white/10 bg-black/30 p-5"
             >
               {!track ? (
