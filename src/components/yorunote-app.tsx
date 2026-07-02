@@ -92,6 +92,7 @@ export function YoruNoteApp() {
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
   const autoScrollEnabled = useRef(true);
+  const lastScrolledKeyRef = useRef<string | null>(null);
   const lastScrolledIndexRef = useRef<number>(-1);
 
   const track = playback?.item ?? null;
@@ -131,32 +132,43 @@ export function YoruNoteApp() {
 
   const lyricsKey = lyrics?.found ? `${lyrics.lyrics.source}:${lyrics.lyrics.trackName}` : null;
 
-  // Auto-scroll to active line. useLayoutEffect + rAF ensures refs are populated
-  // and DOM has measured, including on the very first lyrics render.
+  // Auto-scroll the lyrics panel so the active line stays centered.
+// - On lyrics identity change: always center the active line (initial load).
+// - On active line change within same lyrics: re-center only when the line
+//   moves forward (skip backward seeks to avoid fighting the user).
+// - When the user has manually scrolled: respect their position.
   useLayoutEffect(() => {
-    if (!autoScrollEnabled.current) return;
+    if (!lyricsKey) return;
     if (activeLineIndex < 0) return;
-    const frame = requestAnimationFrame(() => {
+
+    const lyricsChanged = lastScrolledKeyRef.current !== lyricsKey;
+    const previousIndex = lastScrolledIndexRef.current;
+    const lineJumpedForward = previousIndex !== activeLineIndex && activeLineIndex > previousIndex;
+
+    if (!lyricsChanged && !lineJumpedForward) {
+      return;
+    }
+    if (!lyricsChanged && !autoScrollEnabled.current) {
+      return;
+    }
+
+    const scrollToActive = () => {
       const el = lineRefs.current[activeLineIndex];
       const container = lyricsScrollRef.current;
       if (!el || !container) return;
-      const elTop = el.offsetTop;
-      const elHeight = el.offsetHeight;
-      const containerHeight = container.clientHeight;
-      const targetTop = elTop - containerHeight / 2 + elHeight / 2;
+      const targetTop = el.offsetTop - container.clientHeight / 2 + el.offsetHeight / 2;
       container.scrollTop = Math.max(0, targetTop);
       lastScrolledIndexRef.current = activeLineIndex;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [activeLineIndex, lyricsKey]);
+      lastScrolledKeyRef.current = lyricsKey;
+    };
 
-  // When lyrics change, force a re-scroll even if the active index happens
-  // to land on the same line (e.g., switching between local store and LRCLIB).
-  useLayoutEffect(() => {
-    if (!lyricsKey) return;
-    lastScrolledIndexRef.current = -1;
-    autoScrollEnabled.current = true;
-  }, [lyricsKey]);
+    if (lyricsChanged) {
+      scrollToActive();
+      const frame = requestAnimationFrame(scrollToActive);
+      return () => cancelAnimationFrame(frame);
+    }
+    scrollToActive();
+  }, [activeLineIndex, lyricsKey]);
 
   // Detect user scroll to pause auto-scroll
   useEffect(() => {
@@ -430,6 +442,7 @@ export function YoruNoteApp() {
 
             <div
               ref={lyricsScrollRef}
+              style={{ scrollBehavior: "auto" }}
               className="max-h-[28rem] overflow-y-auto rounded-3xl border border-white/10 bg-black/30 p-5"
             >
               {!track ? (
@@ -463,23 +476,15 @@ export function YoruNoteApp() {
                             ref={(el) => { lineRefs.current[index] = el; }}
                             className={`space-y-1 rounded-2xl px-3 py-2 transition-colors duration-200 ${
                               isActive
-                                ? "bg-white/[0.06] text-zinc-50"
-                                : "text-zinc-400"
+                                ? "bg-white/[0.08] text-zinc-50 ring-1 ring-emerald-300/30"
+                                : "text-zinc-500"
                             }`}
                           >
-                            <p
-                              className={`leading-8 ${
-                                isActive ? "text-xl font-semibold" : "text-base"
-                              }`}
-                            >
+                            <p className="text-base leading-7 font-medium">
                               {line.japanese}
                             </p>
                             {line.romaji && (
-                              <p
-                                className={`leading-6 ${
-                                  isActive ? "text-sm text-zinc-200" : "text-xs text-zinc-500"
-                                }`}
-                              >
+                              <p className={`text-xs leading-5 ${isActive ? "text-zinc-300" : "text-zinc-600"}`}>
                                 {line.romaji}
                               </p>
                             )}
