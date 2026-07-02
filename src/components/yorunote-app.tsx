@@ -1,0 +1,363 @@
+"use client";
+
+import { Pause, Play, RefreshCw, SkipBack, SkipForward, Sparkles } from "lucide-react";
+import Image from "next/image";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import type { SpotifyPlaybackState } from "@/lib/spotify";
+
+type SessionResponse = {
+  connected: boolean;
+  profile?: {
+    displayName: string | null;
+    imageUrl: string | null;
+  } | null;
+};
+
+type PlayerResponse = {
+  connected: boolean;
+  playback: SpotifyPlaybackState | null;
+  message?: string;
+};
+
+type LyricLine = { japanese: string; romaji: string };
+
+type LyricsResponse =
+  | {
+      found: true;
+      lyrics: {
+        source: "local" | "lrclib";
+        trackName: string;
+        artistName: string;
+        albumName?: string;
+        instrumental: boolean;
+        lines: LyricLine[];
+      };
+    }
+  | {
+      found: false;
+      message: string;
+    };
+
+function formatTime(ms: number | null | undefined): string {
+  if (!ms || ms < 0) {
+    return "0:00";
+  }
+
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+
+  return (await response.json()) as T;
+}
+
+export function YoruNoteApp() {
+  const [session, setSession] = useState<SessionResponse | null>(null);
+  const [playback, setPlayback] = useState<SpotifyPlaybackState | null>(null);
+  const [lyrics, setLyrics] = useState<LyricsResponse | null>(null);
+  const [isLoadingSession, setIsLoadingSession] = useState(true);
+  const [isLoadingPlayer, setIsLoadingPlayer] = useState(false);
+  const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const track = playback?.item ?? null;
+  const coverUrl = track?.album.images[0]?.url;
+  const mainArtist = track?.artists[0]?.name ?? "";
+  const trackKey = track ? `${track.id}:${track.name}` : "";
+  const progress = playback?.progress_ms ?? 0;
+  const duration = track?.duration_ms ?? 0;
+  const progressPercent = duration > 0 ? Math.min(100, Math.round((progress / duration) * 100)) : 0;
+
+  const artistNames = useMemo(() => track?.artists.map((artist) => artist.name).join(", ") ?? "", [track]);
+
+  const loadSession = useCallback(async () => {
+    setIsLoadingSession(true);
+    try {
+      const data = await fetchJson<SessionResponse>("/api/spotify/session");
+      setSession(data);
+    } catch {
+      setSession({ connected: false });
+    } finally {
+      setIsLoadingSession(false);
+    }
+  }, []);
+
+  const loadPlayback = useCallback(async () => {
+    if (!session?.connected) {
+      return;
+    }
+
+    setIsLoadingPlayer(true);
+    try {
+      const data = await fetchJson<PlayerResponse>("/api/spotify/player");
+      setPlayback(data.playback);
+      setMessage(null);
+    } catch {
+      setPlayback(null);
+      setMessage("Open Spotify, start a song, then refresh YoruNote.");
+    } finally {
+      setIsLoadingPlayer(false);
+    }
+  }, [session?.connected]);
+
+  const sendPlayerAction = useCallback(
+    async (action: "play" | "pause" | "next" | "previous" | "seek", positionMs?: number) => {
+      try {
+        await fetchJson("/api/spotify/player", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, positionMs }),
+        });
+        await loadPlayback();
+      } catch {
+        setMessage("Spotify could not control playback. Check that a Spotify device is active.");
+      }
+    },
+    [loadPlayback],
+  );
+
+  useEffect(() => {
+    void Promise.resolve().then(loadSession);
+  }, [loadSession]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadPlayback);
+
+    if (!session?.connected) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      void loadPlayback();
+    }, 8_000);
+
+    return () => window.clearInterval(interval);
+  }, [loadPlayback, session?.connected]);
+
+  useEffect(() => {
+    if (!track || !mainArtist) {
+      return;
+    }
+
+    const currentTrack = track;
+    const controller = new AbortController();
+
+    async function loadLyrics() {
+      setIsLoadingLyrics(true);
+      try {
+        const query = new URLSearchParams({
+          artist: mainArtist,
+          track: currentTrack.name,
+          album: currentTrack.album.name,
+          durationMs: String(currentTrack.duration_ms),
+        });
+        const data = await fetchJson<LyricsResponse>(`/api/lyrics?${query}`, {
+          signal: controller.signal,
+        });
+        setLyrics(data);
+      } catch {
+        if (!controller.signal.aborted) {
+          setLyrics({ found: false, message: "No lyrics found for this song yet." });
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingLyrics(false);
+        }
+      }
+    }
+
+    void loadLyrics();
+
+    return () => controller.abort();
+  }, [mainArtist, track, trackKey]);
+
+  return (
+    <main className="min-h-screen px-4 py-6 text-zinc-50 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6">
+        <header className="flex flex-col gap-4 rounded-[2rem] border border-white/10 bg-white/[0.04] p-6 shadow-2xl shadow-black/30 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1 text-xs font-medium text-sky-100">
+              <Sparkles className="h-3.5 w-3.5" />
+              Yorushika Lyrics Companion
+            </div>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">YoruNote</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300 sm:text-base">
+              Connect Spotify, play a song, and YoruNote opens the lyrics for what you are
+              listening to. V1 intentionally skips synced lyrics.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {session?.connected ? (
+              <>
+                <div className="rounded-full border border-white/10 bg-black/20 px-4 py-2 text-sm text-zinc-200">
+                  {session.profile?.displayName ?? "Spotify connected"}
+                </div>
+                <form action="/api/auth/spotify/logout" method="post">
+                  <button className="rounded-full border border-white/10 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-white/10">
+                    Disconnect
+                  </button>
+                </form>
+              </>
+            ) : (
+              <a
+                className="rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-300"
+                href="/api/auth/spotify/login"
+              >
+                Connect Spotify
+              </a>
+            )}
+          </div>
+        </header>
+
+        <section className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <div className="rounded-[2rem] border border-white/10 bg-zinc-950/70 p-5 shadow-2xl shadow-black/20">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">Now Playing</h2>
+              <button
+                className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
+                disabled={!session?.connected || isLoadingPlayer}
+                onClick={() => void loadPlayback()}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isLoadingPlayer ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+            </div>
+
+            {isLoadingSession ? (
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-sm text-zinc-300">
+                Checking Spotify connection...
+              </div>
+            ) : !session?.connected ? (
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-sm leading-6 text-zinc-300">
+                Connect Spotify first. After login, start any song in Spotify and YoruNote will
+                show the active track here.
+              </div>
+            ) : track ? (
+              <div className="space-y-5">
+                <div className="flex gap-4">
+                  {coverUrl ? (
+                    <Image
+                      alt={`${track.album.name} cover`}
+                      className="h-28 w-28 rounded-3xl object-cover shadow-xl shadow-black/40"
+                      height={112}
+                      src={coverUrl}
+                      width={112}
+                    />
+                  ) : (
+                    <div className="h-28 w-28 rounded-3xl bg-white/10" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xl font-semibold">{track.name}</p>
+                    <p className="mt-1 truncate text-sm text-zinc-300">{artistNames}</p>
+                    <p className="mt-1 truncate text-xs text-zinc-500">{track.album.name}</p>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex justify-between text-xs text-zinc-400">
+                    <span>{formatTime(progress)}</span>
+                    <span>{formatTime(duration)}</span>
+                  </div>
+                  <input
+                    aria-label="Seek playback"
+                    className="w-full accent-emerald-300"
+                    max={duration}
+                    min={0}
+                    onChange={(event) => void sendPlayerAction("seek", Number(event.target.value))}
+                    type="range"
+                    value={progress}
+                  />
+                  <div className="mt-1 h-1.5 rounded-full bg-white/10">
+                    <div className="h-1.5 rounded-full bg-emerald-300" style={{ width: `${progressPercent}%` }} />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    className="rounded-full border border-white/10 p-3 hover:bg-white/10"
+                    onClick={() => void sendPlayerAction("previous")}
+                  >
+                    <SkipBack className="h-5 w-5" />
+                  </button>
+                  <button
+                    className="rounded-full bg-white p-4 text-zinc-950 hover:bg-zinc-200"
+                    onClick={() => void sendPlayerAction(playback?.is_playing ? "pause" : "play")}
+                  >
+                    {playback?.is_playing ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
+                  </button>
+                  <button
+                    className="rounded-full border border-white/10 p-3 hover:bg-white/10"
+                    onClick={() => void sendPlayerAction("next")}
+                  >
+                    <SkipForward className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-sm leading-6 text-zinc-300">
+                {message ?? "No active Spotify playback found. Start a song in Spotify, then refresh."}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-[2rem] border border-white/10 bg-zinc-950/70 p-5 shadow-2xl shadow-black/20">
+            <div className="mb-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-200/70">Lyrics</p>
+              <h2 className="mt-2 text-2xl font-semibold">Open lyrics for the current song</h2>
+            </div>
+
+            <div className="min-h-[28rem] rounded-3xl border border-white/10 bg-black/30 p-5">
+              {!track ? (
+                <p className="text-sm leading-6 text-zinc-400">
+                  Once Spotify reports the active track, lyrics will appear here automatically.
+                </p>
+              ) : isLoadingLyrics ? (
+                <p className="text-sm text-zinc-400">Looking up lyrics from LRCLIB...</p>
+              ) : lyrics?.found ? (
+                lyrics.lyrics.instrumental ? (
+                  <p className="text-sm text-zinc-400">This track is marked as instrumental.</p>
+                ) : lyrics.lyrics.lines.length > 0 ? (
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-zinc-500">
+                      <span>{lyrics.lyrics.trackName}</span>
+                      <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px]">
+                        {lyrics.lyrics.source === "local" ? "YoruNote store" : "LRCLIB"}
+                      </span>
+                    </div>
+                    {lyrics.lyrics.lines.map((line, index) =>
+                      line.japanese || line.romaji ? (
+                        <div key={index} className="space-y-1">
+                          <p className="text-lg leading-8 text-zinc-100">{line.japanese}</p>
+                          <p className="text-sm leading-6 text-zinc-400">{line.romaji}</p>
+                        </div>
+                      ) : (
+                        <div key={index} className="h-3" />
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-zinc-400">Lyrics exist, but no text is available for this track.</p>
+                )
+              ) : (
+                <p className="text-sm leading-6 text-zinc-400">
+                  {lyrics?.message ?? "No lyrics found for this song yet."}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
