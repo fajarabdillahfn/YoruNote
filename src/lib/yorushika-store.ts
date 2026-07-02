@@ -6,9 +6,12 @@ import { normalizeTrackTitle } from "./lyrics";
 export type StoredSong = {
   spotifyId: string | null;
   title: string;
+  titleRomaji?: string;
+  titleEnglish?: string;
   titleAliases: string[];
   album: string;
   lyrics: string;
+  syncedLyrics?: string;
 };
 
 export type YorushikaStore = {

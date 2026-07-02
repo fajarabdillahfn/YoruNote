@@ -2,7 +2,7 @@
 
 import { Pause, Play, RefreshCw, SkipBack, SkipForward, Sparkles } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SpotifyPlaybackState } from "@/lib/spotify";
 
@@ -20,7 +20,7 @@ type PlayerResponse = {
   message?: string;
 };
 
-type LyricLine = { japanese: string; romaji: string };
+type LyricLine = { japanese: string; romaji: string; times?: number[] };
 
 type LyricsResponse =
   | {
@@ -28,6 +28,8 @@ type LyricsResponse =
       lyrics: {
         source: "local" | "lrclib";
         trackName: string;
+        titleRomaji?: string;
+        titleEnglish?: string;
         artistName: string;
         albumName?: string;
         instrumental: boolean;
@@ -61,6 +63,23 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+function findActiveLineIndex(lines: LyricLine[], progressMs: number): number {
+  let activeIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.times || line.times.length === 0) {
+      continue;
+    }
+    const last = line.times[line.times.length - 1];
+    if (progressMs >= last) {
+      activeIndex = i;
+    } else {
+      break;
+    }
+  }
+  return activeIndex;
+}
+
 export function YoruNoteApp() {
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [playback, setPlayback] = useState<SpotifyPlaybackState | null>(null);
@@ -69,6 +88,11 @@ export function YoruNoteApp() {
   const [isLoadingPlayer, setIsLoadingPlayer] = useState(false);
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
+  const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const autoScrollEnabled = useRef(true);
+  const lastProgressRef = useRef<number>(0);
 
   const track = playback?.item ?? null;
   const coverUrl = track?.album.images[0]?.url;
@@ -79,6 +103,46 @@ export function YoruNoteApp() {
   const progressPercent = duration > 0 ? Math.min(100, Math.round((progress / duration) * 100)) : 0;
 
   const artistNames = useMemo(() => track?.artists.map((artist) => artist.name).join(", ") ?? "", [track]);
+
+  const activeLineIndex = useMemo(() => {
+    if (!lyrics?.found) return -1;
+    return findActiveLineIndex(lyrics.lyrics.lines, progress);
+  }, [lyrics, progress]);
+
+  // Auto-scroll to active line
+  useEffect(() => {
+    if (!autoScrollEnabled.current) return;
+    if (activeLineIndex < 0) return;
+    const el = lineRefs.current[activeLineIndex];
+    const container = lyricsScrollRef.current;
+    if (!el || !container) return;
+    const elTop = el.offsetTop;
+    const elHeight = el.offsetHeight;
+    const containerHeight = container.clientHeight;
+    const targetTop = elTop - containerHeight / 2 + elHeight / 2;
+    container.scrollTo({ top: Math.max(0, targetTop), behavior: lastProgressRef.current === 0 ? "auto" : "smooth" });
+  }, [activeLineIndex]);
+
+  // Detect user scroll to pause auto-scroll
+  useEffect(() => {
+    const container = lyricsScrollRef.current;
+    if (!container) return;
+    let scrollTimeout: ReturnType<typeof setTimeout> | null = null;
+    const handleScroll = () => {
+      autoScrollEnabled.current = false;
+      if (scrollTimeout) clearTimeout(scrollTimeout);
+      scrollTimeout = setTimeout(() => {
+        autoScrollEnabled.current = true;
+      }, 4_000);
+    };
+    container.addEventListener("wheel", handleScroll, { passive: true });
+    container.addEventListener("touchmove", handleScroll, { passive: true });
+    return () => {
+      container.removeEventListener("wheel", handleScroll);
+      container.removeEventListener("touchmove", handleScroll);
+      if (scrollTimeout) clearTimeout(scrollTimeout);
+    };
+  }, [trackKey]);
 
   const loadSession = useCallback(async () => {
     setIsLoadingSession(true);
@@ -165,6 +229,9 @@ export function YoruNoteApp() {
           signal: controller.signal,
         });
         setLyrics(data);
+        autoScrollEnabled.current = true;
+        lastProgressRef.current = 0;
+        lineRefs.current = [];
       } catch {
         if (!controller.signal.aborted) {
           setLyrics({ found: false, message: "No lyrics found for this song yet." });
@@ -193,7 +260,7 @@ export function YoruNoteApp() {
             <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">YoruNote</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300 sm:text-base">
               Connect Spotify, play a song, and YoruNote opens the lyrics for what you are
-              listening to. V1 intentionally skips synced lyrics.
+              listening to. Active line follows playback.
             </p>
           </div>
 
@@ -259,6 +326,13 @@ export function YoruNoteApp() {
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xl font-semibold">{track.name}</p>
+                    {lyrics?.found && (lyrics.lyrics.titleRomaji || lyrics.lyrics.titleEnglish) && (
+                      <div className="mt-0.5 truncate text-xs text-zinc-500">
+                        {lyrics.lyrics.titleRomaji && <span>{lyrics.lyrics.titleRomaji}</span>}
+                        {lyrics.lyrics.titleRomaji && lyrics.lyrics.titleEnglish && <span> · </span>}
+                        {lyrics.lyrics.titleEnglish && <span>{lyrics.lyrics.titleEnglish}</span>}
+                      </div>
+                    )}
                     <p className="mt-1 truncate text-sm text-zinc-300">{artistNames}</p>
                     <p className="mt-1 truncate text-xs text-zinc-500">{track.album.name}</p>
                   </div>
@@ -274,7 +348,10 @@ export function YoruNoteApp() {
                     className="w-full accent-emerald-300"
                     max={duration}
                     min={0}
-                    onChange={(event) => void sendPlayerAction("seek", Number(event.target.value))}
+                    onChange={(event) => {
+                      autoScrollEnabled.current = true;
+                      void sendPlayerAction("seek", Number(event.target.value));
+                    }}
                     type="range"
                     value={progress}
                   />
@@ -317,34 +394,67 @@ export function YoruNoteApp() {
               <h2 className="mt-2 text-2xl font-semibold">Open lyrics for the current song</h2>
             </div>
 
-            <div className="min-h-[28rem] rounded-3xl border border-white/10 bg-black/30 p-5">
+            <div
+              ref={lyricsScrollRef}
+              className="max-h-[28rem] overflow-y-auto rounded-3xl border border-white/10 bg-black/30 p-5"
+            >
               {!track ? (
                 <p className="text-sm leading-6 text-zinc-400">
                   Once Spotify reports the active track, lyrics will appear here automatically.
                 </p>
               ) : isLoadingLyrics ? (
-                <p className="text-sm text-zinc-400">Looking up lyrics from LRCLIB...</p>
+                <p className="text-sm text-zinc-400">Looking up lyrics...</p>
               ) : lyrics?.found ? (
                 lyrics.lyrics.instrumental ? (
                   <p className="text-sm text-zinc-400">This track is marked as instrumental.</p>
                 ) : lyrics.lyrics.lines.length > 0 ? (
-                  <div className="space-y-5">
+                  <div className="space-y-4">
                     <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-zinc-500">
                       <span>{lyrics.lyrics.trackName}</span>
                       <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px]">
                         {lyrics.lyrics.source === "local" ? "YoruNote store" : "LRCLIB"}
                       </span>
                     </div>
-                    {lyrics.lyrics.lines.map((line, index) =>
-                      line.japanese || line.romaji ? (
-                        <div key={index} className="space-y-1">
-                          <p className="text-lg leading-8 text-zinc-100">{line.japanese}</p>
-                          <p className="text-sm leading-6 text-zinc-400">{line.romaji}</p>
-                        </div>
-                      ) : (
-                        <div key={index} className="h-3" />
-                      ),
-                    )}
+                    <div className="relative pt-2">
+                      {/* Top spacer so first line can be centered when active */}
+                      <div className="h-32" aria-hidden />
+                      {lyrics.lyrics.lines.map((line, index) => {
+                        const isActive = index === activeLineIndex;
+                        const isBlank = !line.japanese && !line.romaji;
+                        if (isBlank) {
+                          return <div key={index} className="h-3" ref={(el) => { lineRefs.current[index] = el; }} />;
+                        }
+                        return (
+                          <div
+                            key={index}
+                            ref={(el) => { lineRefs.current[index] = el; }}
+                            className={`space-y-1 rounded-2xl px-3 py-2 transition-colors duration-200 ${
+                              isActive
+                                ? "bg-white/[0.06] text-zinc-50"
+                                : "text-zinc-400"
+                            }`}
+                          >
+                            <p
+                              className={`leading-8 ${
+                                isActive ? "text-xl font-semibold" : "text-base"
+                              }`}
+                            >
+                              {line.japanese}
+                            </p>
+                            {line.romaji && (
+                              <p
+                                className={`leading-6 ${
+                                  isActive ? "text-sm text-zinc-200" : "text-xs text-zinc-500"
+                                }`}
+                              >
+                                {line.romaji}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <div className="h-32" aria-hidden />
+                    </div>
                   </div>
                 ) : (
                   <p className="text-sm text-zinc-400">Lyrics exist, but no text is available for this track.</p>

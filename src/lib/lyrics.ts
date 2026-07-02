@@ -1,4 +1,5 @@
-import { buildLyricLines, splitLyricText, type LyricLine } from "./lyric-lines";
+import { attachSyncTimes, buildLyricLines, splitLyricText, type LyricLine } from "./lyric-lines";
+import { parseLrc } from "./lrc-parser";
 import { toRomajiLines } from "./romaji";
 import { findStoredSong, isYorushikaArtist } from "./yorushika-store";
 
@@ -7,6 +8,8 @@ export type { LyricLine } from "./lyric-lines";
 export type LyricsResult = {
   source: "local" | "lrclib";
   trackName: string;
+  titleRomaji?: string;
+  titleEnglish?: string;
   artistName: string;
   albumName?: string;
   instrumental: boolean;
@@ -100,6 +103,7 @@ export async function findLyrics(params: {
   albumName?: string;
   instrumental: boolean;
   lyrics: string | null;
+  syncedLyrics: string | null;
 } | null> {
   const track = await fetchFromLrclib(params);
   if (!track) {
@@ -112,6 +116,7 @@ export async function findLyrics(params: {
     albumName: track.albumName,
     instrumental: track.instrumental,
     lyrics: track.plainLyrics ?? (track.syncedLyrics ? lrcToPlainLyrics(track.syncedLyrics) : null),
+    syncedLyrics: track.syncedLyrics,
   };
 }
 
@@ -132,13 +137,17 @@ export async function resolveLyrics(params: {
     if (stored) {
       const japaneseLines = splitLyricText(stored.lyrics);
       const romajiLines = await toRomajiLines(japaneseLines);
+      const lines = buildLyricLines(japaneseLines, romajiLines);
+      const synced = stored.syncedLyrics ? parseLrc(stored.syncedLyrics) : [];
       return {
         source: "local",
         trackName: stored.title,
+        titleRomaji: stored.titleRomaji,
+        titleEnglish: stored.titleEnglish,
         artistName: artist,
         albumName: stored.album,
         instrumental: false,
-        lines: buildLyricLines(japaneseLines, romajiLines),
+        lines: attachSyncTimes(lines, synced),
       };
     }
   }
@@ -161,12 +170,14 @@ export async function resolveLyrics(params: {
 
   const japaneseLines = splitLyricText(lrclib.lyrics ?? "");
   const romajiLines = await toRomajiLines(japaneseLines);
+  const lines = buildLyricLines(japaneseLines, romajiLines);
+  const synced = lrclib.syncedLyrics ? parseLrc(lrclib.syncedLyrics) : [];
   return {
     source: "lrclib",
     trackName: lrclib.trackName,
     artistName: lrclib.artistName,
     albumName: lrclib.albumName,
     instrumental: false,
-    lines: buildLyricLines(japaneseLines, romajiLines),
+    lines: attachSyncTimes(lines, synced),
   };
 }
