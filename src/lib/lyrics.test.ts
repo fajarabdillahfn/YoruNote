@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { lrcToPlainLyrics, normalizeTrackTitle, resolveLyrics } from "./lyrics";
-import * as romaji from "./romaji";
 import * as yorushikaStore from "./yorushika-store";
 
 vi.mock("./yorushika-store", () => ({
