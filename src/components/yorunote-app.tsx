@@ -2,7 +2,7 @@
 
 import { Pause, Play, RefreshCw, SkipBack, SkipForward, Sparkles } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { SpotifyPlaybackState } from "@/lib/spotify";
 
@@ -92,36 +92,71 @@ export function YoruNoteApp() {
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
   const autoScrollEnabled = useRef(true);
-  const lastProgressRef = useRef<number>(0);
+  const lastScrolledIndexRef = useRef<number>(-1);
 
   const track = playback?.item ?? null;
   const coverUrl = track?.album.images[0]?.url;
   const mainArtist = track?.artists[0]?.name ?? "";
   const trackKey = track ? `${track.id}:${track.name}` : "";
-  const progress = playback?.progress_ms ?? 0;
   const duration = track?.duration_ms ?? 0;
-  const progressPercent = duration > 0 ? Math.min(100, Math.round((progress / duration) * 100)) : 0;
+  const progressPercent = duration > 0 ? Math.min(100, Math.round((playback?.progress_ms ?? 0) / duration * 100)) : 0;
 
   const artistNames = useMemo(() => track?.artists.map((artist) => artist.name).join(", ") ?? "", [track]);
+
+  // Local progress ticker: keeps progress smooth between 8s Spotify polls.
+  const [progress, setProgress] = useState<number>(0);
+
+  useEffect(() => {
+    const actual = playback?.progress_ms ?? 0;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing external playback state
+    setProgress(actual);
+
+    if (!playback?.is_playing) {
+      return;
+    }
+    const cap = duration > 0 ? duration : Number.POSITIVE_INFINITY;
+    const startedAt = Date.now();
+    const interval = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      const next = actual + elapsed;
+      setProgress(next >= cap ? cap : next);
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [playback?.progress_ms, playback?.is_playing, duration]);
 
   const activeLineIndex = useMemo(() => {
     if (!lyrics?.found) return -1;
     return findActiveLineIndex(lyrics.lyrics.lines, progress);
   }, [lyrics, progress]);
 
-  // Auto-scroll to active line
-  useEffect(() => {
+  const lyricsKey = lyrics?.found ? `${lyrics.lyrics.source}:${lyrics.lyrics.trackName}` : null;
+
+  // Auto-scroll to active line. useLayoutEffect + rAF ensures refs are populated
+  // and DOM has measured, including on the very first lyrics render.
+  useLayoutEffect(() => {
     if (!autoScrollEnabled.current) return;
     if (activeLineIndex < 0) return;
-    const el = lineRefs.current[activeLineIndex];
-    const container = lyricsScrollRef.current;
-    if (!el || !container) return;
-    const elTop = el.offsetTop;
-    const elHeight = el.offsetHeight;
-    const containerHeight = container.clientHeight;
-    const targetTop = elTop - containerHeight / 2 + elHeight / 2;
-    container.scrollTo({ top: Math.max(0, targetTop), behavior: lastProgressRef.current === 0 ? "auto" : "smooth" });
-  }, [activeLineIndex]);
+    const frame = requestAnimationFrame(() => {
+      const el = lineRefs.current[activeLineIndex];
+      const container = lyricsScrollRef.current;
+      if (!el || !container) return;
+      const elTop = el.offsetTop;
+      const elHeight = el.offsetHeight;
+      const containerHeight = container.clientHeight;
+      const targetTop = elTop - containerHeight / 2 + elHeight / 2;
+      container.scrollTop = Math.max(0, targetTop);
+      lastScrolledIndexRef.current = activeLineIndex;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeLineIndex, lyricsKey]);
+
+  // When lyrics change, force a re-scroll even if the active index happens
+  // to land on the same line (e.g., switching between local store and LRCLIB).
+  useLayoutEffect(() => {
+    if (!lyricsKey) return;
+    lastScrolledIndexRef.current = -1;
+    autoScrollEnabled.current = true;
+  }, [lyricsKey]);
 
   // Detect user scroll to pause auto-scroll
   useEffect(() => {
@@ -183,6 +218,7 @@ export function YoruNoteApp() {
           body: JSON.stringify({ action, positionMs }),
         });
         await loadPlayback();
+        autoScrollEnabled.current = true;
       } catch {
         setMessage("Spotify could not control playback. Check that a Spotify device is active.");
       }
@@ -229,8 +265,6 @@ export function YoruNoteApp() {
           signal: controller.signal,
         });
         setLyrics(data);
-        autoScrollEnabled.current = true;
-        lastProgressRef.current = 0;
         lineRefs.current = [];
       } catch {
         if (!controller.signal.aborted) {
@@ -353,7 +387,7 @@ export function YoruNoteApp() {
                       void sendPlayerAction("seek", Number(event.target.value));
                     }}
                     type="range"
-                    value={progress}
+                    value={Math.min(progress, duration)}
                   />
                   <div className="mt-1 h-1.5 rounded-full bg-white/10">
                     <div className="h-1.5 rounded-full bg-emerald-300" style={{ width: `${progressPercent}%` }} />
@@ -416,7 +450,6 @@ export function YoruNoteApp() {
                       </span>
                     </div>
                     <div className="relative pt-2">
-                      {/* Top spacer so first line can be centered when active */}
                       <div className="h-32" aria-hidden />
                       {lyrics.lyrics.lines.map((line, index) => {
                         const isActive = index === activeLineIndex;
