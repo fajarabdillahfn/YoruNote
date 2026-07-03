@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { buildLyricsLookup } from "@/lib/lyrics-lookup";
 import type { SpotifyPlaybackState } from "@/lib/spotify";
 
+import { DeviceSwitcher } from "./device-switcher";
 import { RecentlyPlayedPanel } from "./recently-played-panel";
 import { QueuePanel } from "./queue-panel";
 import { YorushikaSearchPanel } from "./yorushika-search-panel";
@@ -511,25 +512,29 @@ export function YoruNoteApp() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-3">
-                  <button
-                    className="rounded-full border border-white/10 p-3 hover:bg-white/10"
-                    onClick={() => void sendPlayerAction("previous")}
-                  >
-                    <SkipBack className="h-5 w-5" />
-                  </button>
-                  <button
-                    className="rounded-full bg-white p-4 text-zinc-950 hover:bg-zinc-200"
-                    onClick={() => void sendPlayerAction(playback?.is_playing ? "pause" : "play")}
-                  >
-                    {playback?.is_playing ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
-                  </button>
-                  <button
-                    className="rounded-full border border-white/10 p-3 hover:bg-white/10"
-                    onClick={() => void sendPlayerAction("next")}
-                  >
-                    <SkipForward className="h-5 w-5" />
-                  </button>
+                <div className="flex items-center justify-between gap-3">
+                  <DeviceSwitcher onChange={() => void loadPlayback()} />
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      className="rounded-full border border-white/10 p-3 hover:bg-white/10"
+                      onClick={() => void sendPlayerAction("previous")}
+                    >
+                      <SkipBack className="h-5 w-5" />
+                    </button>
+                    <button
+                      className="rounded-full bg-white p-4 text-zinc-950 hover:bg-zinc-200"
+                      onClick={() => void sendPlayerAction(playback?.is_playing ? "pause" : "play")}
+                    >
+                      {playback?.is_playing ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
+                    </button>
+                    <button
+                      className="rounded-full border border-white/10 p-3 hover:bg-white/10"
+                      onClick={() => void sendPlayerAction("next")}
+                    >
+                      <SkipForward className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="w-[88px]" aria-hidden />
                 </div>
               </div>
             ) : (

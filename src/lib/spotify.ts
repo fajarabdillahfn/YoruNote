@@ -53,6 +53,14 @@ export type SpotifyPlaybackState = {
   item: SpotifyTrack | null;
 };
 
+export type SpotifyDevice = {
+  id: string;
+  name: string;
+  type: string;
+  is_active: boolean;
+  volume_percent: number | null;
+};
+
 export const spotifySessionCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
