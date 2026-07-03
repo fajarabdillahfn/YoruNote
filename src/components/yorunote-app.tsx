@@ -9,6 +9,7 @@ import type { SpotifyPlaybackState } from "@/lib/spotify";
 
 import { RecentlyPlayedPanel } from "./recently-played-panel";
 import { QueuePanel } from "./queue-panel";
+import { YorushikaSearchPanel } from "./yorushika-search-panel";
 
 type SessionResponse = {
   connected: boolean;
@@ -618,6 +619,7 @@ export function YoruNoteApp() {
               pendingUri={pendingQueueUri}
               onAddTrack={(uri) => void addToQueue(uri)}
             />
+            <YorushikaSearchPanel onAdd={(uri) => void addToQueue(uri)} />
           </div>
         )}
       </div>
