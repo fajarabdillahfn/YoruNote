@@ -8,6 +8,7 @@ import { buildLyricsLookup } from "@/lib/lyrics-lookup";
 import type { SpotifyPlaybackState } from "@/lib/spotify";
 
 import { DeviceSwitcher } from "./device-switcher";
+import { LibraryToggle } from "./library-toggle";
 import { RecentlyPlayedPanel } from "./recently-played-panel";
 import { QueuePanel } from "./queue-panel";
 import { YorushikaSearchPanel } from "./yorushika-search-panel";
@@ -436,6 +437,12 @@ export function YoruNoteApp() {
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Now Playing</h2>
               <div className="flex items-center gap-2">
+                {session?.connected && track && (
+                  <LibraryToggle
+                    trackId={track.id}
+                    onUnauthorized={() => setMessage("Re-authorize Spotify to save tracks.")}
+                  />
+                )}
                 {session?.connected && (
                   <RecentlyPlayedPanel
                     currentTrackId={trackId}
