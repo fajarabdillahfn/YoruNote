@@ -8,6 +8,7 @@ import { buildLyricsLookup } from "@/lib/lyrics-lookup";
 import type { SpotifyPlaybackState } from "@/lib/spotify";
 
 import { RecentlyPlayedPanel } from "./recently-played-panel";
+import { QueuePanel } from "./queue-panel";
 
 type SessionResponse = {
   connected: boolean;
@@ -43,6 +44,11 @@ type LyricsResponse =
       found: false;
       message: string;
     };
+
+type QueueResponse = {
+  nowPlaying: import("@/lib/spotify").SpotifyTrack | null;
+  upNext: import("@/lib/spotify").SpotifyTrack[];
+};
 
 function formatTime(ms: number | null | undefined): string {
   if (!ms || ms < 0) {
@@ -91,6 +97,9 @@ export function YoruNoteApp() {
   const [isLoadingPlayer, setIsLoadingPlayer] = useState(false);
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueResponse | null>(null);
+  const [isLoadingQueue, setIsLoadingQueue] = useState(false);
+  const [pendingQueueUri, setPendingQueueUri] = useState<string | null>(null);
 
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -253,6 +262,41 @@ export function YoruNoteApp() {
     }
   }, [session?.connected]);
 
+  const loadQueue = useCallback(async () => {
+    if (!session?.connected) {
+      return;
+    }
+    setIsLoadingQueue(true);
+    try {
+      const data = await fetchJson<QueueResponse>("/api/spotify/queue");
+      setQueue(data);
+    } catch {
+      // Queue endpoint returns 404 when no device; treat as empty silently
+      setQueue({ nowPlaying: null, upNext: [] });
+    } finally {
+      setIsLoadingQueue(false);
+    }
+  }, [session?.connected]);
+
+  const addToQueue = useCallback(
+    async (uri: string) => {
+      setPendingQueueUri(uri);
+      try {
+        await fetchJson("/api/spotify/queue/add", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uri }),
+        });
+        await loadQueue();
+      } catch {
+        setMessage("Couldn't add to queue. Start Spotify on a device first.");
+      } finally {
+        setPendingQueueUri(null);
+      }
+    },
+    [loadQueue],
+  );
+
   const sendPlayerAction = useCallback(
     async (
       action: "play" | "pause" | "next" | "previous" | "seek" | "play-track" | "play-context",
@@ -294,6 +338,7 @@ export function YoruNoteApp() {
 
   useEffect(() => {
     void Promise.resolve().then(loadPlayback);
+    void Promise.resolve().then(loadQueue);
 
     if (!session?.connected) {
       return;
@@ -301,10 +346,11 @@ export function YoruNoteApp() {
 
     const interval = window.setInterval(() => {
       void loadPlayback();
+      void loadQueue();
     }, 8_000);
 
     return () => window.clearInterval(interval);
-  }, [loadPlayback, session?.connected]);
+  }, [loadPlayback, loadQueue, session?.connected]);
 
   useEffect(() => {
     if (!lyricsLookup) {
@@ -563,6 +609,17 @@ export function YoruNoteApp() {
             </div>
           </div>
         </section>
+
+        {session?.connected && (
+          <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
+            <QueuePanel
+              queue={queue}
+              loading={isLoadingQueue}
+              pendingUri={pendingQueueUri}
+              onAddTrack={(uri) => void addToQueue(uri)}
+            />
+          </div>
+        )}
       </div>
     </main>
   );
