@@ -114,7 +114,7 @@ export function TopYorushikaPanel({ onPlay, currentTrackId }: Props) {
           {items.slice(0, 6).map((track, index) => {
             const isCurrent = track.id === currentTrackId;
             return (
-              <li key={track.id}>
+              <li key={`${track.id}-${index}`}>
                 <button
                   type="button"
                   onClick={() => onPlay(track.uri)}

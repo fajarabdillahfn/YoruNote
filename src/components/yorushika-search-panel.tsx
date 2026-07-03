@@ -88,9 +88,9 @@ export function YorushikaSearchPanel({ onAdd }: Props) {
         </p>
       ) : (
         <ul className="space-y-1">
-          {items.map((track) => (
+          {items.map((track, index) => (
             <li
-              key={track.id}
+              key={`${track.id}-${index}`}
               className="flex items-center gap-3 rounded-xl px-2 py-2 text-zinc-200 hover:bg-white/5"
             >
               {track.album.images[2]?.url ? (

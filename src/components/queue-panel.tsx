@@ -42,7 +42,7 @@ export function QueuePanel({ queue, loading, onAddTrack, pendingUri }: Props) {
         <ul className="space-y-1">
           {items.slice(0, 8).map((track, index) => (
             <li
-              key={track.id}
+              key={`${track.id}-${index}`}
               className="flex items-center gap-3 rounded-xl px-2 py-2 text-zinc-200 hover:bg-white/5"
             >
               <span className="w-5 text-right text-xs text-zinc-500">{index + 1}</span>
