@@ -9,6 +9,7 @@ import type { SpotifyPlaybackState } from "@/lib/spotify";
 
 import { DeviceSwitcher } from "./device-switcher";
 import { LibraryToggle } from "./library-toggle";
+import { PlaylistsPanel } from "./playlists-panel";
 import { RecentlyPlayedPanel } from "./recently-played-panel";
 import { QueuePanel } from "./queue-panel";
 import { TopYorushikaPanel } from "./top-yorushika-panel";
@@ -639,6 +640,10 @@ export function YoruNoteApp() {
               />
               <YorushikaSearchPanel onAdd={(uri) => void addToQueue(uri)} />
             </div>
+            <PlaylistsPanel
+              onPlayContext={(uri) => void sendPlayerAction("play-context", { uri })}
+              onAddToQueue={(uri) => void addToQueue(uri)}
+            />
           </>
         )}
       </div>

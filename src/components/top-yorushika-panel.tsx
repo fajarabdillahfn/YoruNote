@@ -57,7 +57,6 @@ export function TopYorushikaPanel({ onPlay, currentTrackId }: Props) {
     if (cached) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrating from local cache
       setItems(cached.items);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrating from local cache
       setLoading(false);
     }
     async function load() {

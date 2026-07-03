@@ -15,6 +15,7 @@ export const SPOTIFY_SCOPES = [
   "user-library-read",
   "user-library-modify",
   "user-top-read",
+  "playlist-read-private",
 ];
 
 export type SpotifySession = {
@@ -62,6 +63,19 @@ export type SpotifyDevice = {
   type: string;
   is_active: boolean;
   volume_percent: number | null;
+};
+
+export type SpotifyPlaylist = {
+  id: string;
+  uri: string;
+  name: string;
+  images: SpotifyImage[];
+  owner: { display_name?: string };
+  tracks: { total: number };
+};
+
+export type SpotifyPlaylistsResponse = {
+  items: SpotifyPlaylist[];
 };
 
 export const spotifySessionCookieOptions = {
