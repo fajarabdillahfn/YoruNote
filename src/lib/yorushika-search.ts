@@ -1,4 +1,5 @@
-import { findStoredSong, isYorushikaArtist } from "./yorushika-store";
+import { findStoredSong } from "./yorushika-store";
+import { isYorushikaArtist } from "./yorushika-aliases";
 import type { SpotifyTrack } from "./spotify";
 
 const BASE_FILTER = "artist:ヨルシカ OR artist:Yorushika";
@@ -24,10 +25,19 @@ export function matchesLyricsStore(track: SpotifyTrack, albumName: string): bool
   return findStoredSong({ track: track.name, album: albumName }) !== undefined;
 }
 
+export type SearchTrack = SpotifyTrack & { lyricsReady: boolean };
+
+export function enrichWithLyricsReady(tracks: SpotifyTrack[]): SearchTrack[] {
+  return tracks.map((track) => ({
+    ...track,
+    lyricsReady: matchesLyricsStore(track, track.album.name),
+  }));
+}
+
 export type SearchResponse = {
-  items: SpotifyTrack[];
+  items: SearchTrack[];
 };
 
 export type SearchApiResponse =
-  | { found: true; items: SpotifyTrack[] }
+  | { found: true; items: SearchTrack[] }
   | { found: false; message: string };

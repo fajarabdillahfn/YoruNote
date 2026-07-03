@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireSpotifySession } from "@/lib/spotify-server";
 import { spotifyApiFetch, type SpotifyTrack } from "@/lib/spotify";
-import { buildSearchQuery, isYorushikaTrack } from "@/lib/yorushika-search";
+import {
+  buildSearchQuery,
+  enrichWithLyricsReady,
+  isYorushikaTrack,
+} from "@/lib/yorushika-search";
 
 type SpotifySearchTracks = {
   tracks: { items: SpotifyTrack[] };
@@ -18,7 +22,9 @@ export async function GET(request: NextRequest) {
     const path = `/search?type=track&limit=${limit}&q=${encodeURIComponent(q)}`;
     const data = await spotifyApiFetch<SpotifySearchTracks>(session, path);
 
-    const items = data?.tracks.items.filter(isYorushikaTrack) ?? [];
+    const items = enrichWithLyricsReady(
+      data?.tracks.items.filter(isYorushikaTrack) ?? [],
+    );
 
     return NextResponse.json({ found: true, items });
   } catch (error) {

@@ -4,11 +4,10 @@ import { Search, Sparkles } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SpotifyTrack } from "@/lib/spotify";
-import { matchesLyricsStore } from "@/lib/yorushika-search";
+import type { SearchTrack } from "@/lib/yorushika-search";
 
 type SearchResponse =
-  | { found: true; items: SpotifyTrack[] }
+  | { found: true; items: SearchTrack[] }
   | { found: false; message: string };
 
 type Props = {
@@ -89,58 +88,55 @@ export function YorushikaSearchPanel({ onAdd }: Props) {
         </p>
       ) : (
         <ul className="space-y-1">
-          {items.map((track) => {
-            const lyricsReady = matchesLyricsStore(track, track.album.name);
-            return (
-              <li
-                key={track.id}
-                className="flex items-center gap-3 rounded-xl px-2 py-2 text-zinc-200 hover:bg-white/5"
+          {items.map((track) => (
+            <li
+              key={track.id}
+              className="flex items-center gap-3 rounded-xl px-2 py-2 text-zinc-200 hover:bg-white/5"
+            >
+              {track.album.images[2]?.url ? (
+                <Image
+                  alt=""
+                  className="h-9 w-9 rounded object-cover"
+                  height={36}
+                  src={track.album.images[2].url}
+                  width={36}
+                  unoptimized
+                />
+              ) : (
+                <div className="h-9 w-9 rounded bg-white/10" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 truncate text-sm font-medium">
+                  <span className="truncate">{track.name}</span>
+                  {track.lyricsReady && (
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-200"
+                      title="Lyrics available in YoruNote store"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      lyrics
+                    </span>
+                  )}
+                </p>
+                <p className="truncate text-xs text-zinc-500">
+                  {track.artists.map((a) => a.name).join(", ")}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={`Add ${track.name} to queue`}
+                disabled={pendingUri === track.uri}
+                onClick={() => {
+                  setPendingUri(track.uri);
+                  onAdd(track.uri);
+                  setTimeout(() => setPendingUri(null), 1500);
+                }}
+                className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/10 disabled:opacity-50"
               >
-                {track.album.images[2]?.url ? (
-                  <Image
-                    alt=""
-                    className="h-9 w-9 rounded object-cover"
-                    height={36}
-                    src={track.album.images[2].url}
-                    width={36}
-                    unoptimized
-                  />
-                ) : (
-                  <div className="h-9 w-9 rounded bg-white/10" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 truncate text-sm font-medium">
-                    <span className="truncate">{track.name}</span>
-                    {lyricsReady && (
-                      <span
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-200"
-                        title="Lyrics available in YoruNote store"
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        lyrics
-                      </span>
-                    )}
-                  </p>
-                  <p className="truncate text-xs text-zinc-500">
-                    {track.artists.map((a) => a.name).join(", ")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Add ${track.name} to queue`}
-                  disabled={pendingUri === track.uri}
-                  onClick={() => {
-                    setPendingUri(track.uri);
-                    onAdd(track.uri);
-                    setTimeout(() => setPendingUri(null), 1500);
-                  }}
-                  className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/10 disabled:opacity-50"
-                >
-                  {pendingUri === track.uri ? "added" : "queue"}
-                </button>
-              </li>
-            );
-          })}
+                {pendingUri === track.uri ? "added" : "queue"}
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </section>

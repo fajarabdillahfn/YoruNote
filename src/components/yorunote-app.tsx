@@ -11,6 +11,7 @@ import { DeviceSwitcher } from "./device-switcher";
 import { LibraryToggle } from "./library-toggle";
 import { RecentlyPlayedPanel } from "./recently-played-panel";
 import { QueuePanel } from "./queue-panel";
+import { TopYorushikaPanel } from "./top-yorushika-panel";
 import { YorushikaSearchPanel } from "./yorushika-search-panel";
 
 type SessionResponse = {
@@ -624,15 +625,21 @@ export function YoruNoteApp() {
         </section>
 
         {session?.connected && (
-          <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-            <QueuePanel
-              queue={queue}
-              loading={isLoadingQueue}
-              pendingUri={pendingQueueUri}
-              onAddTrack={(uri) => void addToQueue(uri)}
+          <>
+            <TopYorushikaPanel
+              currentTrackId={trackId}
+              onPlay={(uri) => void sendPlayerAction("play-track", { uri })}
             />
-            <YorushikaSearchPanel onAdd={(uri) => void addToQueue(uri)} />
-          </div>
+            <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
+              <QueuePanel
+                queue={queue}
+                loading={isLoadingQueue}
+                pendingUri={pendingQueueUri}
+                onAddTrack={(uri) => void addToQueue(uri)}
+              />
+              <YorushikaSearchPanel onAdd={(uri) => void addToQueue(uri)} />
+            </div>
+          </>
         )}
       </div>
     </main>

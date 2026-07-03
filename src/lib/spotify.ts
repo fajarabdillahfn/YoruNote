@@ -14,6 +14,7 @@ export const SPOTIFY_SCOPES = [
   "user-read-recently-played",
   "user-library-read",
   "user-library-modify",
+  "user-top-read",
 ];
 
 export type SpotifySession = {

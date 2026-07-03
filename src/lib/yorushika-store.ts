@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { normalizeTrackTitle } from "./lyrics";
+import { isYorushikaArtist, YORUSHIKA_ALIASES } from "./yorushika-aliases";
+
+export { isYorushikaArtist, YORUSHIKA_ALIASES };
 
 export type StoredSong = {
   spotifyId: string | null;
@@ -34,14 +37,6 @@ function loadStore(): YorushikaStore {
 
 function normalize(value: string): string {
   return value.trim().toLowerCase();
-}
-
-export function isYorushikaArtist(artist: string | null | undefined): boolean {
-  if (!artist) {
-    return false;
-  }
-  const target = normalize(artist);
-  return loadStore().artistAliases.some((alias) => normalize(alias) === target);
 }
 
 export function findStoredSong(params: {
