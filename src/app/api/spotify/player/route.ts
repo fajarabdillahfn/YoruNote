@@ -20,28 +20,65 @@ export async function GET() {
   }
 }
 
+type PlayerAction =
+  | "play"
+  | "pause"
+  | "next"
+  | "previous"
+  | "seek"
+  | "play-track"
+  | "play-context";
+
 export async function PUT(request: NextRequest) {
   try {
     const session = await requireSpotifySession();
     const body = (await request.json()) as {
-      action?: "play" | "pause" | "next" | "previous" | "seek";
+      action?: PlayerAction;
       positionMs?: number;
+      uri?: string;
     };
 
-    if (body.action === "play") {
-      await spotifyApiFetch(session, "/me/player/play", { method: "PUT" });
-    } else if (body.action === "pause") {
-      await spotifyApiFetch(session, "/me/player/pause", { method: "PUT" });
-    } else if (body.action === "next") {
-      await spotifyApiFetch(session, "/me/player/next", { method: "POST" });
-    } else if (body.action === "previous") {
-      await spotifyApiFetch(session, "/me/player/previous", { method: "POST" });
-    } else if (body.action === "seek" && typeof body.positionMs === "number") {
-      await spotifyApiFetch(session, `/me/player/seek?position_ms=${Math.max(0, body.positionMs)}`, {
-        method: "PUT",
-      });
-    } else {
-      return NextResponse.json({ message: "Unsupported player action" }, { status: 400 });
+    switch (body.action) {
+      case "play":
+        await spotifyApiFetch(session, "/me/player/play", { method: "PUT" });
+        break;
+      case "pause":
+        await spotifyApiFetch(session, "/me/player/pause", { method: "PUT" });
+        break;
+      case "next":
+        await spotifyApiFetch(session, "/me/player/next", { method: "POST" });
+        break;
+      case "previous":
+        await spotifyApiFetch(session, "/me/player/previous", { method: "POST" });
+        break;
+      case "seek":
+        if (typeof body.positionMs !== "number") {
+          return NextResponse.json({ message: "positionMs required for seek" }, { status: 400 });
+        }
+        await spotifyApiFetch(session, `/me/player/seek?position_ms=${Math.max(0, body.positionMs)}`, {
+          method: "PUT",
+        });
+        break;
+      case "play-track":
+        if (!body.uri) {
+          return NextResponse.json({ message: "uri required for play-track" }, { status: 400 });
+        }
+        await spotifyApiFetch(session, "/me/player/play", {
+          method: "PUT",
+          body: JSON.stringify({ uris: [body.uri] }),
+        });
+        break;
+      case "play-context":
+        if (!body.uri) {
+          return NextResponse.json({ message: "uri required for play-context" }, { status: 400 });
+        }
+        await spotifyApiFetch(session, "/me/player/play", {
+          method: "PUT",
+          body: JSON.stringify({ context_uri: body.uri }),
+        });
+        break;
+      default:
+        return NextResponse.json({ message: "Unsupported player action" }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true });

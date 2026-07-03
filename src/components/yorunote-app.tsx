@@ -4,7 +4,10 @@ import { Pause, Play, RefreshCw, SkipBack, SkipForward, Sparkles } from "lucide-
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { buildLyricsLookup } from "@/lib/lyrics-lookup";
 import type { SpotifyPlaybackState } from "@/lib/spotify";
+
+import { RecentlyPlayedPanel } from "./recently-played-panel";
 
 type SessionResponse = {
   connected: boolean;
@@ -98,8 +101,26 @@ export function YoruNoteApp() {
   const track = playback?.item ?? null;
   const coverUrl = track?.album.images[0]?.url;
   const mainArtist = track?.artists[0]?.name ?? "";
-  const trackKey = track ? `${track.id}:${track.name}` : "";
+  const trackId = track?.id ?? "";
+  const trackName = track?.name ?? "";
+  const albumName = track?.album.name ?? "";
   const duration = track?.duration_ms ?? 0;
+  const trackKey = track ? `${trackId}:${trackName}` : "";
+  const lyricsLookup = useMemo(
+    () =>
+      buildLyricsLookup(
+        trackId && trackName
+          ? {
+              id: trackId,
+              name: trackName,
+              duration_ms: duration,
+              album: { name: albumName },
+            }
+          : null,
+        mainArtist,
+      ),
+    [albumName, duration, mainArtist, trackId, trackName],
+  );
   const progressPercent = duration > 0 ? Math.min(100, Math.round((playback?.progress_ms ?? 0) / duration * 100)) : 0;
 
   const artistNames = useMemo(() => track?.artists.map((artist) => artist.name).join(", ") ?? "", [track]);
@@ -233,12 +254,19 @@ export function YoruNoteApp() {
   }, [session?.connected]);
 
   const sendPlayerAction = useCallback(
-    async (action: "play" | "pause" | "next" | "previous" | "seek", positionMs?: number) => {
+    async (
+      action: "play" | "pause" | "next" | "previous" | "seek" | "play-track" | "play-context",
+      options?: { positionMs?: number; uri?: string },
+    ) => {
       try {
         await fetchJson("/api/spotify/player", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, positionMs }),
+          body: JSON.stringify({
+            action,
+            positionMs: options?.positionMs,
+            uri: options?.uri,
+          }),
         });
         await loadPlayback();
         autoScrollEnabled.current = true;
@@ -279,21 +307,21 @@ export function YoruNoteApp() {
   }, [loadPlayback, session?.connected]);
 
   useEffect(() => {
-    if (!track || !mainArtist) {
+    if (!lyricsLookup) {
       return;
     }
 
-    const currentTrack = track;
+    const currentLookup = lyricsLookup;
     const controller = new AbortController();
 
     async function loadLyrics() {
       setIsLoadingLyrics(true);
       try {
         const query = new URLSearchParams({
-          artist: mainArtist,
-          track: currentTrack.name,
-          album: currentTrack.album.name,
-          durationMs: String(currentTrack.duration_ms),
+          artist: currentLookup.artist,
+          track: currentLookup.track,
+          album: currentLookup.album,
+          durationMs: String(currentLookup.durationMs),
         });
         const data = await fetchJson<LyricsResponse>(`/api/lyrics?${query}`, {
           signal: controller.signal,
@@ -314,7 +342,7 @@ export function YoruNoteApp() {
     void loadLyrics();
 
     return () => controller.abort();
-  }, [mainArtist, track, trackKey]);
+  }, [lyricsLookup]);
 
   return (
     <main className="min-h-screen px-4 py-6 text-zinc-50 sm:px-6 lg:px-8">
@@ -359,14 +387,22 @@ export function YoruNoteApp() {
           <div className="rounded-[2rem] border border-white/10 bg-zinc-950/70 p-5 shadow-2xl shadow-black/20">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Now Playing</h2>
-              <button
-                className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
-                disabled={!session?.connected || isLoadingPlayer}
-                onClick={() => void loadPlayback()}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isLoadingPlayer ? "animate-spin" : ""}`} />
-                Refresh
-              </button>
+              <div className="flex items-center gap-2">
+                {session?.connected && (
+                  <RecentlyPlayedPanel
+                    currentTrackId={trackId}
+                    onPlay={(uri) => void sendPlayerAction("play-track", { uri })}
+                  />
+                )}
+                <button
+                  className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
+                  disabled={!session?.connected || isLoadingPlayer}
+                  onClick={() => void loadPlayback()}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isLoadingPlayer ? "animate-spin" : ""}`} />
+                  Refresh
+                </button>
+              </div>
             </div>
 
             {isLoadingSession ? (
@@ -418,7 +454,7 @@ export function YoruNoteApp() {
                     min={0}
                     onChange={(event) => {
                       autoScrollEnabled.current = true;
-                      void sendPlayerAction("seek", Number(event.target.value));
+                      void sendPlayerAction("seek", { positionMs: Number(event.target.value) });
                     }}
                     type="range"
                     value={Math.min(progress, duration)}
