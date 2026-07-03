@@ -12,6 +12,7 @@ dist
 # local env files
 .env*.local
 .env
+.vercel
 
 # logs
 npm-debug.log*
@@ -24,3 +25,9 @@ pnpm-debug.log*
 
 # typescript
 *.tsbuildinfo
+
+# generated
+src/generated/prisma/
+
+/src/generated/prisma
+.env*

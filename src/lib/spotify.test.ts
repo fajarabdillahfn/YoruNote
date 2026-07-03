@@ -46,6 +46,11 @@ describe("getAppUrl", () => {
     expect(getAppUrl("http://0.0.0.0:3000")).toBe("http://127.0.0.1:3000");
   });
 
+  it("removes trailing slashes from NEXT_PUBLIC_APP_URL", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.com/";
+    expect(getAppUrl("http://127.0.0.1:3000")).toBe("https://example.com");
+  });
+
   it("rejects the 0.0.0.0 origin", () => {
     process.env.NEXT_PUBLIC_APP_URL = "";
     expect(getAppUrl("http://0.0.0.0:3000")).toBe("http://127.0.0.1:3000");

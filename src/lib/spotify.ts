@@ -143,10 +143,10 @@ const UNSAFE_ORIGINS = new Set(["http://0.0.0.0:3000", "http://[::]:3000"]);
 export function getAppUrl(origin?: string | null): string {
   const fromEnv = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (fromEnv) {
-    return fromEnv;
+    return fromEnv.replace(/\/+$/, "");
   }
   if (origin && !UNSAFE_ORIGINS.has(origin)) {
-    return origin;
+    return origin.replace(/\/+$/, "");
   }
   return "http://127.0.0.1:3000";
 }

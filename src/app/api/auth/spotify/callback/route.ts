@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   encodeSpotifySession,
   exchangeSpotifyCode,
+  getAppUrl,
   getSpotifyRedirectUri,
   SPOTIFY_SESSION_COOKIE,
   SPOTIFY_STATE_COOKIE,
@@ -18,8 +19,8 @@ export async function GET(request: NextRequest) {
   const error = request.nextUrl.searchParams.get("error");
   const expectedState = cookieStore.get(SPOTIFY_STATE_COOKIE)?.value;
   const verifier = cookieStore.get(SPOTIFY_VERIFIER_COOKIE)?.value;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
-  
+  const appUrl = getAppUrl(request.nextUrl.origin);
+
   if (error || !code || !state || !expectedState || !verifier || state !== expectedState) {
     return NextResponse.redirect(new URL("/?spotify_error=auth_failed", appUrl));
   }

@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ContentStatus {
+  draft
+  needs_review
+  published
+  archived
+}
+
+enum TranslationLanguage {
+  en
+  id
+}
+
+model User {
+  id                String              @id @default(uuid()) @db.Uuid
+  spotifyUserId     String              @unique
+  displayName       String?
+  imageUrl          String?
+  preferredLanguage TranslationLanguage @default(en)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(6)
+
+  spotifyAccount SpotifyAccount?
+  favorites      UserFavorite[]
+
+  @@map("users")
+}
+
+model SpotifyAccount {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @unique @db.Uuid
+  accessTokenEncrypted  String
+  refreshTokenEncrypted String
+  expiresAt             DateTime @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("spotify_accounts")
+}
+
+model Artist {
+  id         String   @id @default(uuid()) @db.Uuid
+  spotifyId  String?  @unique
+  name       String   @unique
+  nameRomaji String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  albums Album[]
+  songs  Song[]
+
+  @@index([name])
+  @@map("artists")
+}
+
+model Album {
+  id          String    @id @default(uuid()) @db.Uuid
+  artistId    String    @db.Uuid
+  spotifyId   String?   @unique
+  title       String
+  titleRomaji String?
+  coverUrl    String?
+  releaseDate DateTime? @db.Date
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  songs  Song[]
+
+  @@unique([artistId, title])
+  @@index([title])
+  @@map("albums")
+}
+
+model Song {
+  id            String        @id @default(uuid()) @db.Uuid
+  artistId      String        @db.Uuid
+  albumId       String?       @db.Uuid
+  spotifyId     String?       @unique
+  title         String
+  titleRomaji   String?
+  titleEnglish  String?
+  durationMs    Int?
+  coverUrl      String?
+  contentStatus ContentStatus @default(draft)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(6)
+
+  artist       Artist          @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  album        Album?          @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  aliases      SongAlias[]
+  lyricSources LyricSource[]
+  lyricLines   LyricLine[]
+  references   SongReference[]
+  favorites    UserFavorite[]
+
+  @@unique([artistId, title, albumId])
+  @@index([title])
+  @@index([titleRomaji])
+  @@index([titleEnglish])
+  @@index([contentStatus])
+  @@map("songs")
+}
+
+model SongAlias {
+  id     String @id @default(uuid()) @db.Uuid
+  songId String @db.Uuid
+  value  String
+
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@unique([songId, value])
+  @@index([value])
+  @@map("song_aliases")
+}
+
+model LyricSource {
+  id          String   @id @default(uuid()) @db.Uuid
+  songId      String   @db.Uuid
+  provider    String
+  providerId  String?
+  licenseNote String?
+  sourceUrl   String?
+  importedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@unique([songId, provider])
+  @@map("lyric_sources")
+}
+
+model LyricLine {
+  id        String  @id @default(uuid()) @db.Uuid
+  songId    String  @db.Uuid
+  lineIndex Int
+  startMs   Int?
+  endMs     Int?
+  japanese  String
+  romaji    String?
+  furigana  String?
+
+  song         Song              @relation(fields: [songId], references: [id], onDelete: Cascade)
+  translations LineTranslation[]
+  annotations  LineAnnotation[]
+
+  @@unique([songId, lineIndex])
+  @@index([songId, startMs])
+  @@map("lyric_lines")
+}
+
+model LineTranslation {
+  id          String              @id @default(uuid()) @db.Uuid
+  lyricLineId String              @db.Uuid
+  language    TranslationLanguage
+  text        String
+  status      ContentStatus       @default(draft)
+  reviewedAt  DateTime?           @db.Timestamptz(6)
+
+  lyricLine LyricLine @relation(fields: [lyricLineId], references: [id], onDelete: Cascade)
+
+  @@unique([lyricLineId, language])
+  @@index([status])
+  @@map("line_translations")
+}
+
+model LineAnnotation {
+  id          String        @id @default(uuid()) @db.Uuid
+  lyricLineId String        @db.Uuid
+  title       String
+  body        String
+  status      ContentStatus @default(draft)
+
+  lyricLine LyricLine @relation(fields: [lyricLineId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("line_annotations")
+}
+
+model SongReference {
+  id            String        @id @default(uuid()) @db.Uuid
+  songId        String        @db.Uuid
+  title         String
+  author        String?
+  referenceType String?
+  description   String
+  sourceUrl     String?
+  status        ContentStatus @default(draft)
+
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("song_references")
+}
+
+model UserFavorite {
+  userId    String   @db.Uuid
+  songId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@id([userId, songId])
+  @@map("user_favorites")
+}
